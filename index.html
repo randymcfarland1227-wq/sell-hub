@@ -15,7 +15,7 @@
   // Apply the saved theme before first paint so the page never flashes the wrong one.
   try { var t = localStorage.getItem('sellHub.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
-<link rel="stylesheet" href="css/styles.css?v=20261116-site-links">
+<link rel="stylesheet" href="css/styles.css?v=20261129-decide">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
       <button data-view="optimize" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M16 7h5v5"/></svg><span>Optimize</span></button>
       <button data-view="performance" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Performance</span></button>
       <button data-view="inventory" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Inventory</span></button>
+      <button data-view="sold" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg><span>Sold</span></button>
       <button data-view="stats" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Stats</span></button>
       <button data-view="acquire" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Acquire</span></button>
       <button data-view="stocking" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18"/><path d="M5 7l1.5 12h11L19 7"/><path d="M9 11v4M15 11v4"/><path d="M10 7V5a2 2 0 0 1 4 0v2"/></svg><span>Stocking</span></button>
@@ -68,6 +69,11 @@
         <p class="section-intro">Only the listings that need a move: suggested offers, price drops and visibility fixes, the offers already out, and anything selling slower than its kind of item should. Listings doing well stay on Performance.</p>
       </div>
     </div>
+    <div class="opt-subtabs" role="tablist" aria-label="Optimize views">
+      <button type="button" data-opt-pane="overview" class="active" role="tab" aria-selected="true">Moves</button>
+      <button type="button" data-opt-pane="decide" role="tab" aria-selected="false">Decide</button>
+    </div>
+    <div id="optPaneOverview">
     <section class="opt-today" id="optimizeToday" aria-label="Today"></section>
     <div class="stat-tiles" id="optimizeTiles"></div>
     <details class="opt-block" id="opt-block-suggest" open>
@@ -86,6 +92,19 @@
       <summary><h3 class="subhead" id="sec-under">Underperforming</h3></summary>
       <div id="optimizeList"></div>
     </details>
+    </div>
+    <div id="optPaneDecide" class="decide" hidden></div>
+  </section>
+
+  <!-- ===================== SOLD ===================== -->
+  <section id="sold" class="view">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Sold</h2>
+        <p class="section-intro">Everything that has sold: which site it went on, how long it took from listing to sale, and how close it got to the listed price, by category. Blanks stay blank until the Sales sheet has them.</p>
+      </div>
+    </div>
+    <div id="soldBody"><div class="empty-state">Loading sales…</div></div>
   </section>
 
   <!-- ===================== PERFORMANCE ===================== -->
@@ -588,7 +607,9 @@
 <script src="js/config.js?v=20260930-listonly"></script>
 <script src="js/data.js?v=20260930-listonly"></script>
 <script src="js/comps.js?v=20261005-comps"></script>
-<script src="js/app.js?v=20261116-site-links"></script>
+<script src="js/app.js?v=20261129-decide"></script>
+<script src="js/decide.js?v=20261129-decide"></script>
+<script src="js/sold.js?v=20261129-decide"></script>
 <script src="js/acquire-config.js?v=20261013-specific"></script>
 <script src="js/acquire-model.js?v=20261013-specific"></script>
 <script src="js/acquire.js?v=20260930-listonly"></script>

@@ -244,6 +244,10 @@ function buildLatestMetrics(asOf) {
 }
 
 function isSold(item) { return String(item.sourceStatus || '').toLowerCase() === 'sold'; }
+// Live = up on at least one site (an Active queue row, a listing URL, or a
+// Listing Posted action). Inventory and Decide show only these; drafts and
+// items still in prep stay in Actions until a listing goes up.
+function isLiveItem(it) { return !!it && !isSold(it) && platformsStatusFor(it).done.length > 0; }
 function isRealItem(it) { return !!(it.item || it.brand) && String(it.sourceStatus || '').toLowerCase() !== 'blank'; }
 function statusClass(status) {
   const s = String(status || '').toLowerCase();
@@ -835,7 +839,12 @@ function showView(view) {
     requestAnimationFrame(() => applyZoom());
   }
   if (view === 'focus') renderFocusView();
-  if (view === 'optimize') { renderOptimizeView(); renderPricingActions(); }
+  if (view === 'optimize') {
+    renderOptimizeView(); renderPricingActions();
+    const dc = document.getElementById('optPaneDecide');
+    if (dc && !dc.hidden && typeof renderDecide === 'function') renderDecide();
+  }
+  if (view === 'sold' && typeof renderSoldView === 'function') renderSoldView();
   if (view === 'performance') renderPerformanceView();
   if (view === 'stocking' && typeof refreshStocking === 'function') {
     refreshStocking();
@@ -1599,7 +1608,7 @@ async function restoreSavedItem(btn) {
 function renderCategoryCards(cat) {
   const grid = document.getElementById('categoryCards');
   let items = state.inventory.filter(it => categoryMeta(it.category).id === cat.id);
-  if (!state.showSold) items = items.filter(it => !isSold(it));
+  items = items.filter(it => state.showSold ? (isSold(it) || isLiveItem(it)) : isLiveItem(it));
   items = items.slice().sort((a, b) => (a.item || a.brand || '').localeCompare(b.item || b.brand || ''));
 
   if (!items.length) {
@@ -1670,7 +1679,7 @@ function renderListChips() {
   const picked = cats.filter(c => state.listActiveCats.has(c.id));
   btn.innerHTML = `<span class="cp-lbl">Categories</span><b>${catSelectionAll() ? 'All' : picked.length === 1 ? escapeHtml(picked[0].label) : picked.length + ' selected'}</b><span class="cp-caret">▾</span>`;
   const counts = {};
-  state.inventory.forEach(it => { if (state.listShowSold || !isSold(it)) { const id = categoryMeta(it.category).id; counts[id] = (counts[id] || 0) + 1; } });
+  state.inventory.forEach(it => { if (isLiveItem(it) || (state.listShowSold && isSold(it))) { const id = categoryMeta(it.category).id; counts[id] = (counts[id] || 0) + 1; } });
   menu.innerHTML = `
     <label class="cp-opt cp-all"><input type="checkbox" data-cat="__all"${catSelectionAll() ? ' checked' : ''}><span>All categories</span></label>
     ${cats.map(c => `<label class="cp-opt" style="--dot:${c.color}"><input type="checkbox" data-cat="${escapeHtml(c.id)}"${state.listActiveCats.has(c.id) ? ' checked' : ''}><span class="dot"></span><span>${c.icon} ${escapeHtml(c.label)}</span><i>${counts[c.id] || 0}</i></label>`).join('')}
@@ -1756,7 +1765,7 @@ function sizeBucket(item) {
 
 function renderSizeView(container, latestByPlatform, compareItems) {
   let items = state.inventory.filter(it => state.listActiveCats.has(categoryMeta(it.category).id));
-  if (!state.listShowSold) items = items.filter(it => !isSold(it));
+  items = items.filter(it => isLiveItem(it) || (state.listShowSold && isSold(it)));
   const buckets = new Map();
   items.forEach(it => {
     const b = sizeBucket(it);
@@ -3178,7 +3187,7 @@ function renderList() {
   const cats = activeCategories().filter(c => state.listActiveCats.has(c.id));
   const itemsFor = pred => {
     let items = state.inventory.filter(pred);
-    if (!state.listShowSold) items = items.filter(it => !isSold(it));
+    items = items.filter(it => isLiveItem(it) || (state.listShowSold && isSold(it)));
     return items.map(it => ({ it, stats: itemSortStats(it, latestByPlatform) })).sort(compareItems).map(x => x.it);
   };
   let html = '';
@@ -3226,6 +3235,7 @@ async function loadSalesData() {
   try {
     const bundle = await apiGetWithRetry('salesBundle');
     state.sales = (bundle && bundle.sales) || [];
+    state.salesLoaded = true;
     state.balances = (bundle && bundle.balances) || [];
   } catch {
     state.sales = [];
@@ -4137,18 +4147,30 @@ function renderTaskList() {
   const tasks = allOpenTasks();
   setActionSectionVisible('section-tasks', tasks.length > 0);
   if (!tasks.length) { container.innerHTML = ''; return; }
+  // Decide sends tasks in kinds; each kind is one worksheet with a row per
+  // item. Anything else stays grouped by item as before.
+  const buckets = TASK_BUCKETS.map(b => ({ ...b, rows: [] }));
   const byItem = new Map();
   tasks.forEach(({ item, task }) => {
+    const b = buckets.find(x => x.test(task));
+    if (b) { b.rows.push({ item, task }); return; }
     if (!byItem.has(item.itemId)) byItem.set(item.itemId, { item, tasks: [] });
     byItem.get(item.itemId).tasks.push(task);
   });
-  container.innerHTML = `<div class="card-grid">${[...byItem.values()].map(({ item, tasks }) => `
+  const doneBtn = (item, t) => `<button type="button" class="btn small task-done" data-id="${escapeHtml(item.itemId)}" data-task="${escapeHtml(t)}">Done</button>`;
+  const sheets = buckets.filter(b => b.rows.length).map(b => `
+    <div class="card task-sheet task-sheet-${b.id}">
+      <div class="ts-head"><h3>${escapeHtml(b.label)}</h3><span class="stl-need-count">${b.rows.length} item${b.rows.length === 1 ? '' : 's'}</span></div>
+      <ul class="ts-rows">${b.rows.map(({ item, task }) => `
+        <li><span class="ts-item">${itemLink(item, escapeHtml(itemShortName(item)))}<small>${escapeHtml(item.itemId)}</small></span><span class="ts-what">${b.show(task)}</span>${doneBtn(item, task)}</li>`).join('')}</ul>
+    </div>`).join('');
+  container.innerHTML = (sheets ? `<div class="task-sheets">${sheets}</div>` : '') + (byItem.size ? `<div class="card-grid">${[...byItem.values()].map(({ item, tasks }) => `
     <div class="card stl-card action-row">
       <div class="ar-title-row"><h3>${escapeHtml(itemShortName(item))}</h3><span class="stl-need-count">${tasks.length} task${tasks.length === 1 ? '' : 's'}</span></div>
       <div class="ar-meta-line">${priceLineHTML(item)} ${expectedSaleChipHTML(item)}</div>
       <ul class="task-lines">${tasks.map(t => `
-        <li${parsePriceCut(t) ? ' class="task-cut"' : ''}><span>${parsePriceCut(t) ? '<span class="you-badge" title="You planned this price cut">You</span> ' + escapeHtml(t.replace(/ · your call$/, '')) : escapeHtml(t)}</span><button type="button" class="btn small task-done" data-id="${escapeHtml(item.itemId)}" data-task="${escapeHtml(t)}">Done</button></li>`).join('')}</ul>
-    </div>`).join('')}</div>`;
+        <li><span>${escapeHtml(t)}</span>${doneBtn(item, t)}</li>`).join('')}</ul>
+    </div>`).join('')}</div>` : '');
   container.querySelectorAll('.task-done').forEach(btn => btn.addEventListener('click', async () => {
     btn.disabled = true;
     await completePriceCut(btn.dataset.id, btn.dataset.task);
@@ -4157,6 +4179,14 @@ function renderTaskList() {
     renderOptimizeView();
   }));
 }
+// Planned-task kinds. Price cuts (from Decide or the item panel) carry the
+// "You" badge; the daily run carries them out after any live offer ends.
+const TASK_BUCKETS = [
+  { id: 'price', label: 'Price changes', test: t => !!parsePriceCut(t) || t.startsWith('Price change: '),
+    show: t => { const c = parsePriceCut(t); return c ? `<span class="you-badge" title="You planned this price cut">You</span> ${escapeHtml(priceCutSummary(c))}` : escapeHtml(t.slice('Price change: '.length)); } },
+  { id: 'revamp', label: 'Listing revamps', test: t => t.startsWith('Listing revamp: '), show: t => escapeHtml(t.slice('Listing revamp: '.length)) },
+  { id: 'other', label: 'Sell on other platforms', test: t => t.startsWith('Sell on other platform: '), show: t => escapeHtml(t.slice('Sell on other platform: '.length)) },
+];
 
 function renderActionSummary() {
   const container = document.getElementById('actionSummary');
@@ -5992,7 +6022,7 @@ populateMetricForm();
 
 // The Sales tab decides where an item sold (and whether it was handed over in
 // person), so Actions re-renders once it arrives too.
-loadSalesData().then(() => { renderStats(); renderAction(); });
+loadSalesData().then(() => { renderStats(); renderAction(); if (typeof renderSoldView === 'function') renderSoldView(); });
 loadSavedItems();
 (async () => {
   // One cold start instead of seven parallel GETs. Fall back to the individual
@@ -6019,6 +6049,8 @@ loadSavedItems();
   renderList();
   renderStats();
   renderAction();
+  if (typeof renderSoldView === 'function') renderSoldView();
+  if (typeof renderDecide === 'function' && !document.getElementById('optPaneDecide').hidden) renderDecide();
   notifyWorkroom();
   populateMetricForm();
 })();
