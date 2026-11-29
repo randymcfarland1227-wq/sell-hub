@@ -238,6 +238,18 @@ function buildLatestMetrics(asOf) {
         if (v !== '' && v !== null && v !== undefined && Number(v) !== 0) { merged[field] = v; break; }
       }
     });
+    // The eBay API pull leaves price blank, and on days it's the only eBay
+    // row the live price vanished from every card. The price on a listing
+    // doesn't lapse, so carry the newest earlier row that has one.
+    if (!(parseMoney(merged.price) > 0)) {
+      let best = null;
+      rows.forEach(r => {
+        if (!(parseMoney(r.price) > 0)) return;
+        const d = String(r.date || '').slice(0, 10);
+        if (!best || d >= best.d) best = { d, price: r.price };
+      });
+      if (best) { merged.price = best.price; merged.priceDate = best.d; }
+    }
     out.set(key, merged);
   });
   return out;
