@@ -4198,7 +4198,24 @@ const TASK_BUCKETS = [
     show: t => { const c = parsePriceCut(t); return c ? `<span class="you-badge" title="You planned this price cut">You</span> ${escapeHtml(priceCutSummary(c))}` : escapeHtml(t.slice('Price change: '.length)); } },
   { id: 'revamp', label: 'Listing revamps', test: t => t.startsWith('Listing revamp: '), show: t => escapeHtml(t.slice('Listing revamp: '.length)) },
   { id: 'other', label: 'Sell on other platforms', test: t => t.startsWith('Sell on other platform: '), show: t => escapeHtml(t.slice('Sell on other platform: '.length)) },
+  { id: 'end', label: 'End listings', test: t => t.startsWith('End listing: '), show: t => `End on ${escapeHtml(t.slice('End listing: '.length))}` },
+  { id: 'bundle', label: 'Bundles', test: t => t.startsWith('Bundle with '), show: bundleTaskHTML },
 ];
+// "Bundle with CLO-062 (Name), MISC-047 (Name) · relist as one listing · note"
+// shows the partners by their current names, each opening its item panel.
+function bundleTaskHTML(t) {
+  const tail = ' · relist as one listing';
+  const body = t.slice('Bundle with '.length);
+  const cut = body.indexOf(tail);
+  const head = cut >= 0 ? body.slice(0, cut) : body;
+  const note = cut >= 0 ? body.slice(cut + tail.length).replace(/^ · /, '') : '';
+  const ids = head.match(/\b[A-Z]+-\d+\b/g) || [];
+  const partners = ids.map(id => {
+    const it = state.inventory.find(x => String(x.itemId) === id);
+    return it ? `${itemLink(it, escapeHtml(itemShortName(it)))} <small>${escapeHtml(id)}</small>` : escapeHtml(id);
+  });
+  return `+ ${partners.length ? partners.join(', ') : escapeHtml(head)} <small>· relist as one</small>${note ? `<br><small>${escapeHtml(note)}</small>` : ''}`;
+}
 
 function renderActionSummary() {
   const container = document.getElementById('actionSummary');
